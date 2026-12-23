@@ -1,0 +1,1259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mandelbulb Bench</title>
+<style>
+  :root{
+    --bg:#0a0b0d;
+    --panel:#101216;
+    --panel-2:#15181d;
+    --line:#22262d;
+    --line-soft:#1a1e24;
+    --text:#e7ecf2;
+    --muted:#7f8894;
+    --dim:#4d545e;
+    --accent:#4fd6c0;
+    --accent-dim:#2c7d70;
+    --warn:#e8b04b;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+    -webkit-font-smoothing:antialiased;
+    display:flex;
+    flex-direction:column;
+    overflow:hidden;
+  }
+  header{
+    display:flex;
+    align-items:baseline;
+    gap:14px;
+    padding:14px 18px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#0d0f13,#0a0b0d);
+  }
+  .brand{font-size:13px;letter-spacing:.22em;font-weight:600}
+  .brand span{color:var(--accent)}
+  .sub{font-size:11px;color:var(--muted);letter-spacing:.06em}
+  main{
+    flex:1;
+    min-height:0;
+    display:grid;
+    grid-template-columns:1fr 336px;
+  }
+  .stage{
+    position:relative;
+    min-width:0;
+    min-height:0;
+    background:#050607;
+    border-right:1px solid var(--line);
+  }
+  #gl{display:block;width:100%;height:100%}
+  .stage-top{
+    position:absolute;
+    top:12px;left:14px;
+    font-size:11px;
+    color:var(--dim);
+    letter-spacing:.08em;
+    pointer-events:none;
+    text-shadow:0 1px 3px #000;
+  }
+  .stage-bottom{
+    position:absolute;
+    left:14px;right:14px;bottom:12px;
+    display:flex;
+    align-items:center;
+    gap:12px;
+    pointer-events:none;
+  }
+  .track{
+    flex:1;
+    height:3px;
+    background:#1b2027;
+    border-radius:2px;
+    overflow:hidden;
+  }
+  .bar{
+    height:100%;
+    width:0%;
+    background:var(--accent);
+    transition:width .12s linear;
+  }
+  .clock{
+    font-size:11px;
+    color:var(--muted);
+    letter-spacing:.08em;
+    min-width:92px;
+    text-align:right;
+    text-shadow:0 1px 3px #000;
+  }
+  aside::-webkit-scrollbar{width:9px}
+  aside::-webkit-scrollbar-thumb{background:#1e242c;border-radius:5px}
+  aside::-webkit-scrollbar-track{background:transparent}
+  aside{
+    background:var(--panel);
+    overflow-y:auto;
+    display:flex;
+    flex-direction:column;
+  }
+  .block{
+    padding:12px 14px;
+    border-bottom:1px solid var(--line-soft);
+  }
+  .block h2{
+    margin:0 0 10px;
+    font-size:10px;
+    font-weight:600;
+    letter-spacing:.18em;
+    color:var(--muted);
+    text-transform:uppercase;
+  }
+  .seg{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+  .seg button{
+    appearance:none;
+    border:1px solid var(--line);
+    background:var(--panel-2);
+    color:var(--muted);
+    font:inherit;
+    font-size:11px;
+    padding:8px 4px;
+    border-radius:5px;
+    cursor:pointer;
+    letter-spacing:.04em;
+  }
+  .seg button:hover{border-color:#2f3540;color:var(--text)}
+  .seg button.on{
+    border-color:var(--accent-dim);
+    color:var(--accent);
+    background:#0e1a19;
+  }
+  .seg button.hard.on{
+    border-color:#5a4116;
+    color:var(--warn);
+    background:#1b1408;
+  }
+  .toggles{display:grid;grid-template-columns:1fr;gap:9px}
+  .tg{display:flex;align-items:center;gap:8px;font-size:11.5px;color:var(--muted);cursor:pointer;user-select:none}
+  .tg input{appearance:none;width:26px;height:14px;border-radius:8px;background:#22272e;position:relative;cursor:pointer;transition:background .15s;margin:0;flex:0 0 auto}
+  .tg input::after{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:#5d6673;transition:transform .15s,background .15s}
+  .tg input:checked{background:#12312c}
+  .tg input:checked::after{transform:translateX(12px);background:var(--accent)}
+  .tg.on{color:var(--text)}
+  #start{
+    width:100%;
+    appearance:none;
+    border:1px solid var(--accent-dim);
+    background:linear-gradient(180deg,#12312c,#0d211f);
+    color:var(--accent);
+    font:inherit;
+    font-size:12px;
+    font-weight:600;
+    letter-spacing:.16em;
+    padding:12px;
+    border-radius:6px;
+    cursor:pointer;
+  }
+  #start:hover{background:linear-gradient(180deg,#164039,#0f2724)}
+  #start:disabled{opacity:.45;cursor:default}
+  .export-button{
+    width:100%;
+    appearance:none;
+    border:1px solid #2f3540;
+    background:var(--panel-2);
+    color:var(--text);
+    font:inherit;
+    font-size:11px;
+    font-weight:600;
+    letter-spacing:.12em;
+    padding:10px 12px;
+    border-radius:6px;
+    cursor:pointer;
+  }
+  .export-button:hover:not(:disabled){border-color:var(--accent-dim);color:var(--accent);background:#0e1a19}
+  .export-button:disabled{opacity:.42;cursor:default}
+  .hint{margin-top:8px;font-size:10.5px;color:var(--dim);letter-spacing:.04em;text-align:center}
+  .score-row{display:flex;align-items:flex-end;justify-content:space-between;gap:10px}
+  .score{font-size:32px;line-height:1;font-weight:600;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+  .badge{
+    font-size:10px;
+    letter-spacing:.14em;
+    padding:3px 8px;
+    border-radius:3px;
+    border:1px solid var(--line);
+    color:var(--muted);
+    margin-bottom:3px;
+  }
+  .badge.b1{color:#9aa3ad;border-color:#333a44}
+  .badge.b2{color:#d09a5c;border-color:#4a3520}
+  .badge.b3{color:#cfd4da;border-color:#454b55}
+  .badge.b4{color:var(--warn);border-color:#4d3a15}
+  .badge.b5{color:var(--accent);border-color:#1f5a50}
+  .rows{margin-top:12px;display:grid;gap:6px}
+  .row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+  .row b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+  #chart{display:block;width:100%;height:84px;background:#0b0d10;border:1px solid var(--line-soft);border-radius:5px}
+  .legend{display:flex;justify-content:space-between;margin-top:6px;font-size:10px;color:var(--dim);letter-spacing:.05em}
+  #result{display:none}
+  #result.show{display:block}
+  .fatal{padding:40px;color:#e88;font-size:13px}
+  .device-list{display:grid;gap:7px}
+  .device-row{display:grid;grid-template-columns:minmax(92px,1fr) minmax(0,1.35fr);gap:9px;align-items:start;font-size:10.5px;line-height:1.35}
+  .device-row span{color:var(--muted)}
+  .device-row b{color:var(--text);font-weight:500;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+  .device-note{margin-top:9px;color:var(--dim);font-size:9.5px;line-height:1.4}
+  /* phones and narrow windows: stack the stage over the panel so the
+     canvas keeps real width instead of being squeezed by the sidebar */
+  @media (max-width:720px){
+    html,body{height:auto}
+    body{display:block;overflow:auto}
+    main{display:block}
+    .stage{height:54vh;min-height:300px;border-right:none;border-bottom:1px solid var(--line)}
+    aside{overflow:visible;display:block}
+  }
+  @media (max-height:790px){
+    header{padding:9px 18px}
+    .block{padding:7px 13px}
+    .block h2{margin-bottom:6px}
+    .score{font-size:26px}
+    #chart{height:56px}
+    .rows{margin-top:7px;gap:3px}
+    #start{padding:9px}
+    .hint{margin-top:5px}
+    .tg{font-size:11px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">MANDELBULB <span>BENCH</span></div>
+  <div class="sub">WebGL 2 &middot; SDF ray marching &middot; 20 second run</div>
+</header>
+<main>
+  <section class="stage">
+    <canvas id="gl"></canvas>
+    <div class="stage-top" id="stageline">idle &middot; waiting for start</div>
+    <div class="stage-bottom">
+      <div class="track"><div class="bar" id="bar"></div></div>
+      <div class="clock" id="clock">0.0 / 20.0 s</div>
+    </div>
+  </section>
+  <aside>
+    <div class="block">
+      <h2>Quality</h2>
+      <div class="seg" id="preset">
+        <button data-preset="fast">Fast</button>
+        <button data-preset="balanced" class="on">Balanced</button>
+        <button data-preset="extreme">Extreme</button>
+        <button data-preset="insane" class="hard">Insane</button>
+        <button data-preset="nightmare" class="hard">Nightmare</button>
+        <button data-preset="brutal" class="hard">Brutal</button>
+        <button data-preset="impossible" class="hard">Impossible</button>
+      </div>
+      <div class="hint" id="presethint">scale 0.75 &middot; 96 steps &middot; 7 iters</div>
+      <div class="hint" id="presetwarn" style="display:none">Heavy tiers can take a long time. First click estimates cost, second confirms.</div>
+    </div>
+    <div class="block">
+      <h2>Features</h2>
+      <div class="toggles">
+        <label class="tg on"><input type="checkbox" id="t-ao" checked>Ambient occlusion</label>
+        <label class="tg on"><input type="checkbox" id="t-shadow" checked>Soft shadows</label>
+        <label class="tg on"><input type="checkbox" id="t-refl" checked>Reflections</label>
+        <label class="tg on"><input type="checkbox" id="t-fog" checked>Volumetric fog</label>
+      </div>
+    </div>
+    <div class="block">
+      <button id="start">START BENCHMARK</button>
+      <div class="hint" id="starthint">20 seconds &middot; fixed camera path</div>
+    </div>
+    <div class="block">
+      <h2>Live</h2>
+      <div class="score-row">
+        <div class="score" id="score">0</div>
+        <div class="badge b1" id="badge">idle</div>
+      </div>
+      <div class="rows">
+        <div class="row"><span>Average FPS</span><b id="fps">0.0</b></div>
+        <div class="row"><span>Average frame</span><b id="ms">0.0 ms</b></div>
+        <div class="row"><span>1% low</span><b id="low">0.0</b></div>
+        <div class="row"><span>Frames</span><b id="frames">0</b></div>
+        <div class="row"><span>Resolution</span><b id="res">&mdash;</b></div>
+      </div>
+    </div>
+    <div class="block">
+      <h2>Frame time</h2>
+      <canvas id="chart" width="640" height="160"></canvas>
+      <div class="legend"><span id="leg-min">min &mdash;</span><span id="leg-max">max &mdash;</span></div>
+    </div>
+    <div class="block" id="result">
+      <h2>Run</h2>
+      <div class="rows" id="resultrows"></div>
+      <div class="hint" id="resulthint" style="display:none"></div>
+    </div>
+    <div class="block">
+      <h2>Export</h2>
+      <button id="download-log" class="export-button" type="button" disabled>DOWNLOAD LOG CSV</button>
+      <div class="hint">Available after a completed run</div>
+    </div>
+    <div class="block" id="device-block">
+      <h2>Device info</h2>
+      <div class="device-list">
+        <div class="device-row"><span>GPU vendor</span><b id="device-gpu">Reading...</b></div>
+        <div class="device-row"><span>WebGL vendor</span><b id="device-vendor">Reading...</b></div>
+        <div class="device-row"><span>WebGL renderer</span><b id="device-renderer">Reading...</b></div>
+        <div class="device-row"><span>Screen</span><b id="device-screen">Reading...</b></div>
+        <div class="device-row"><span>Viewport</span><b id="device-viewport">Reading...</b></div>
+        <div class="device-row"><span>Pixel ratio</span><b id="device-dpr">Reading...</b></div>
+        <div class="device-row"><span>CPU threads</span><b id="device-cores">Reading...</b></div>
+        <div class="device-row"><span>Memory</span><b id="device-memory">Reading...</b></div>
+        <div class="device-row"><span>Platform</span><b id="device-platform">Reading...</b></div>
+        <div class="device-row"><span>Browser</span><b id="device-browser">Reading...</b></div>
+      </div>
+      <div class="device-note">Browser-reported details are shown locally on this page and are not sent anywhere.</div>
+    </div>
+  </aside>
+</main>
+<script>
+"use strict";
+
+/* ---------------------------------------------------------------
+   Mandelbulb Bench
+   One file, no libraries. WebGL 2 fragment shader that ray marches
+   a mandelbulb distance field with AO, soft shadows, one reflection
+   bounce and volumetric fog. The benchmark runs a fixed 20 second
+   loop over a fixed camera path and reports score, average FPS,
+   1% low and average frame time.
+   --------------------------------------------------------------- */
+
+const VERT_SRC = `#version 300 es
+precision highp float;
+in vec2 aPos;
+void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+precision highp int;
+
+out vec4 fragColor;
+
+uniform vec2  uRes;
+uniform vec3  uCamPos;
+uniform vec3  uFwd;
+uniform vec3  uRight;
+uniform vec3  uUp;
+uniform float uFocal;
+uniform int   uMaxSteps;
+uniform int   uIters;
+uniform int   uAoSamples;
+uniform int   uShadowSteps;
+uniform int   uFogSamples;
+uniform int   uReflSteps;
+uniform int   uBounces;
+uniform int   uAo;
+uniform int   uShadow;
+uniform int   uRefl;
+uniform int   uFog;
+
+const float POWER = 8.0;
+const int   MAX_ITERS = 20;
+const int   MAX_STEPS = 1024;
+const int   MAX_AO = 16;
+const int   MAX_SHADOW = 96;
+const int   MAX_FOG = 128;
+const int   MAX_BOUNCES = 5;
+
+const vec3 L1 = normalize(vec3( 0.62, 0.74, 0.46));
+const vec3 L2 = normalize(vec3(-0.58, 0.28, -0.56));
+
+/* mandelbulb distance estimate */
+float sdf(vec3 p){
+  vec3 z = p;
+  float dr = 1.0;
+  float r = 0.0;
+  for (int i = 0; i < MAX_ITERS; i++){
+    if (i >= uIters) break;
+    r = length(z);
+    if (r > 2.0) break;
+    float theta = acos(clamp(z.z / max(r, 1e-6), -1.0, 1.0));
+    float phi = atan(z.y, z.x);
+    dr = pow(r, POWER - 1.0) * POWER * dr + 1.0;
+    float zr = pow(r, POWER);
+    theta *= POWER;
+    phi *= POWER;
+    float st = sin(theta);
+    z = zr * vec3(st * cos(phi), st * sin(phi), cos(theta));
+    z += p;
+  }
+  return 0.5 * log(max(r, 1e-6)) * r / max(dr, 1e-6);
+}
+
+/* sphere tracing; returns hit distance or -1 */
+float trace(vec3 ro, vec3 rd, int maxSteps, out int used){
+  float t = 0.01;
+  used = 0;
+  for (int i = 0; i < MAX_STEPS; i++){
+    if (i >= maxSteps) break;
+    used = i;
+    vec3 p = ro + rd * t;
+    float d = sdf(p);
+    if (d < 0.0006 * t + 0.0002) return t;
+    t += d;
+    if (t > 6.5) break;
+  }
+  return -1.0;
+}
+
+vec3 calcNormal(vec3 p){
+  float e = 0.0015;
+  return normalize(vec3(
+    sdf(p + vec3(e, 0.0, 0.0)) - sdf(p - vec3(e, 0.0, 0.0)),
+    sdf(p + vec3(0.0, e, 0.0)) - sdf(p - vec3(0.0, e, 0.0)),
+    sdf(p + vec3(0.0, 0.0, e)) - sdf(p - vec3(0.0, 0.0, e))
+  ));
+}
+
+float calcAO(vec3 p, vec3 n){
+  float occ = 0.0;
+  float sca = 1.0;
+  for (int i = 0; i < MAX_AO; i++){
+    if (i >= uAoSamples) break;
+    float h = 0.012 + 0.055 * float(i);
+    float d = sdf(p + n * h);
+    occ += (h - d) * sca;
+    sca *= 0.78;
+  }
+  return clamp(1.0 - 2.1 * occ, 0.0, 1.0);
+}
+
+float softShadow(vec3 ro, vec3 rd){
+  float res = 1.0;
+  float t = 0.015;
+  for (int i = 0; i < MAX_SHADOW; i++){
+    if (i >= uShadowSteps) break;
+    float d = sdf(ro + rd * t);
+    res = min(res, 14.0 * d / t);
+    t += clamp(d, 0.012, 0.12);
+    if (res < 0.005 || t > 3.5) break;
+  }
+  return clamp(res, 0.0, 1.0);
+}
+
+vec3 albedo(vec3 p){
+  float band = 0.5 + 0.5 * sin(p.y * 8.0 + p.x * 3.4 + p.z * 2.1);
+  vec3 a = mix(vec3(0.09, 0.22, 0.27), vec3(0.33, 0.20, 0.13), band);
+  return a;
+}
+
+vec3 shadeSurface(vec3 p, vec3 n, vec3 rd){
+  vec3 base = albedo(p);
+  float ao = (uAo == 1) ? calcAO(p, n) : 1.0;
+
+  float dif1 = max(dot(n, L1), 0.0);
+  float sh = 1.0;
+  if (uShadow == 1 && dif1 > 0.0) sh = softShadow(p + n * 0.004, L1);
+
+  vec3 col = base * (0.08 + 0.98 * dif1 * sh) * ao;
+
+  float dif2 = max(dot(n, L2), 0.0);
+  col += base * vec3(0.14, 0.20, 0.30) * dif2 * ao * 0.85;
+
+  float rim = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+  col += vec3(0.14, 0.38, 0.50) * rim * ao * 0.5;
+
+  vec3 h = normalize(L1 - rd);
+  col += vec3(1.0, 0.96, 0.9) * pow(max(dot(n, h), 0.0), 48.0) * sh * 0.42;
+
+  return col;
+}
+
+/* shading used for what a reflection ray hits */
+vec3 shadeHit(vec3 p, vec3 n, vec3 rd){
+  float rdif = max(dot(n, L1), 0.0);
+  return albedo(p) * (0.05 + 0.7 * rdif)
+       + vec3(0.10, 0.26, 0.34) * pow(1.0 - max(dot(n, -rd), 0.0), 3.0) * 0.8;
+}
+
+/* surface + reflections. Additional bounces are bounded by MAX_BOUNCES. */
+vec3 shade(vec3 p, vec3 n, vec3 rd){
+  vec3 col = shadeSurface(p, n, rd);
+  if (uRefl == 1){
+    vec3 rr = reflect(rd, n);
+    int used;
+    float tr = trace(p + n * 0.006, rr, min(uMaxSteps, uReflSteps), used);
+    vec3 rc = vec3(0.015, 0.02, 0.026);
+    if (tr > 0.0){
+      vec3 rp = p + n * 0.006 + rr * tr;
+      vec3 rn = calcNormal(rp);
+      rc = shadeHit(rp, rn, rr);
+      if (uBounces > 1){
+        vec3 rr2 = reflect(rr, rn);
+        int used2;
+        float tr2 = trace(rp + rn * 0.006, rr2, min(uMaxSteps, uReflSteps), used2);
+        if (tr2 > 0.0){
+          vec3 rp2 = rp + rn * 0.006 + rr2 * tr2;
+          vec3 rn2 = calcNormal(rp2);
+          float fres2 = 0.04 + 0.6 * pow(1.0 - max(dot(rn, -rr), 0.0), 5.0);
+          rc = mix(rc, shadeHit(rp2, rn2, rr2), clamp(fres2, 0.0, 0.7));
+        }
+      }
+      if (uBounces > 2){
+        vec3 walkP = rp;
+        vec3 walkN = rn;
+        vec3 walkD = rr;
+        vec3 extraCol = rc;
+        for (int bounce = 2; bounce < MAX_BOUNCES; bounce++){
+          if (bounce >= uBounces) break;
+          vec3 nextD = reflect(walkD, walkN);
+          int usedNext;
+          float nextT = trace(walkP + walkN * 0.006, nextD, min(uMaxSteps, uReflSteps), usedNext);
+          if (nextT <= 0.0) break;
+          vec3 nextP = walkP + walkN * 0.006 + nextD * nextT;
+          vec3 nextN = calcNormal(nextP);
+          float nextFres = 0.04 + 0.6 * pow(1.0 - max(dot(walkN, -walkD), 0.0), 5.0);
+          extraCol = mix(extraCol, shadeHit(nextP, nextN, nextD), clamp(nextFres, 0.0, 0.7));
+          walkP = nextP;
+          walkN = nextN;
+          walkD = nextD;
+        }
+        rc = mix(rc, extraCol, 0.35);
+      }
+    }
+    float fres = 0.04 + 0.6 * pow(1.0 - max(dot(n, -rd), 0.0), 5.0);
+    col = mix(col, rc, clamp(fres, 0.0, 0.7));
+  }
+  return col;
+}
+
+float fogAmount(vec3 ro, vec3 rd, float tmax){
+  float acc = 0.0;
+  float stepLen = tmax / float(max(uFogSamples, 1));
+  float t = stepLen * 0.5;
+  for (int i = 0; i < MAX_FOG; i++){
+    if (i >= uFogSamples) break;
+    float d = max(sdf(ro + rd * t), 0.0);
+    acc += exp(-d * 7.0) * stepLen;
+    t += stepLen;
+  }
+  return acc;
+}
+
+void main(){
+  vec2 uv = (2.0 * gl_FragCoord.xy - uRes) / uRes.y;
+  vec3 ro = uCamPos;
+  vec3 rd = normalize(uFwd * uFocal + uRight * uv.x + uUp * uv.y);
+
+  int used;
+  float t = trace(ro, rd, uMaxSteps, used);
+
+  vec3 col;
+  float depthT = 7.0;
+  if (t > 0.0){
+    depthT = t;
+    vec3 p = ro + rd * t;
+    vec3 n = calcNormal(p);
+    col = shade(p, n, rd);
+  } else {
+    float g = 0.5 + 0.5 * rd.y;
+    col = mix(vec3(0.012, 0.014, 0.018), vec3(0.028, 0.042, 0.052), g);
+    col += vec3(0.05, 0.10, 0.13) * pow(max(dot(rd, L1), 0.0), 8.0) * 0.4;
+  }
+
+  if (uFog == 1){
+    float fa = 1.0 - exp(-0.85 * fogAmount(ro, rd, min(depthT, 6.0)));
+    vec3 fogCol = vec3(0.09, 0.13, 0.16) * (0.35 + 0.65 * pow(max(dot(rd, L1), 0.0), 3.0));
+    col = mix(col, fogCol, clamp(fa, 0.0, 0.85));
+  }
+
+  col *= 1.28;
+  col = col / (1.0 + col);
+  col = pow(col, vec3(0.4545));
+  float vig = smoothstep(1.45, 0.35, length(uv * vec2(0.82, 1.0)));
+  col *= mix(0.68, 1.0, vig);
+  fragColor = vec4(col, 1.0);
+}
+`;
+
+/* ---------------- WebGL setup ---------------- */
+
+const canvas = document.getElementById("gl");
+const gl = canvas.getContext("webgl2", {
+  alpha: false,
+  antialias: false,
+  depth: false,
+  stencil: false,
+  powerPreference: "high-performance",
+  preserveDrawingBuffer: false
+});
+
+function fatal(msg){
+  const d = document.createElement("div");
+  d.className = "fatal";
+  d.textContent = msg;
+  document.body.appendChild(d);
+}
+
+if (!gl){
+  fatal("WebGL 2 is not available in this browser, so this benchmark cannot run.");
+  throw new Error("no webgl2");
+}
+
+function compile(type, src){
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)){
+    const log = gl.getShaderInfoLog(s);
+    console.error("shader compile error:", log);
+    fatal("Shader compile error: " + log);
+    throw new Error("shader compile failed");
+  }
+  return s;
+}
+
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, VERT_SRC));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, FRAG_SRC));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS)){
+  const log = gl.getProgramInfoLog(prog);
+  console.error("link error:", log);
+  fatal("Program link error: " + log);
+  throw new Error("link failed");
+}
+gl.useProgram(prog);
+
+const vao = gl.createVertexArray();
+gl.bindVertexArray(vao);
+const vbo = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const aPos = gl.getAttribLocation(prog, "aPos");
+gl.enableVertexAttribArray(aPos);
+gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+const U = {};
+for (const name of ["uRes","uCamPos","uFwd","uRight","uUp","uFocal","uMaxSteps","uIters","uAoSamples","uShadowSteps","uFogSamples","uReflSteps","uBounces","uAo","uShadow","uRefl","uFog"]){
+  U[name] = gl.getUniformLocation(prog, name);
+}
+
+
+/* ---------------- local device info ---------------- */
+
+function shortBrowserLabel(){
+  const uaData = navigator.userAgentData;
+  if (uaData && Array.isArray(uaData.brands)){
+    const brands = uaData.brands.map((b) => b.brand);
+    const edge = brands.find((b) => /edge/i.test(b));
+    const chrome = brands.find((b) => /google chrome/i.test(b));
+    const chromium = brands.find((b) => /chromium/i.test(b));
+    if (edge) return "Edge";
+    if (chrome) return "Chrome";
+    if (chromium) return "Chromium";
+  }
+  const ua = navigator.userAgent || "";
+  if (/Edg\//.test(ua)) return "Edge";
+  if (/OPR\//.test(ua)) return "Opera";
+  if (/Firefox\//.test(ua)) return "Firefox";
+  if (/Chrome\//.test(ua)) return "Chrome";
+  if (/Safari\//.test(ua)) return "Safari";
+  return "Unknown";
+}
+
+function setDeviceValue(id, value){
+  const node = document.getElementById(id);
+  if (node) node.textContent = value == null || value === "" ? "Unavailable" : String(value);
+}
+
+let gpuVendorRequestStarted = false;
+function readGpuVendor(fallbackVendor){
+  setDeviceValue("device-gpu", fallbackVendor);
+  if (gpuVendorRequestStarted) return;
+  gpuVendorRequestStarted = true;
+  try{
+    const gpu = navigator.gpu;
+    if (!gpu || typeof gpu.requestAdapter !== "function") return;
+    gpu.requestAdapter().then((adapter) => {
+      const info = adapter && adapter.info;
+      const vendor = info && (info.vendor || info.description);
+      if (vendor) setDeviceValue("device-gpu", vendor);
+    }).catch(() => {});
+  }catch(_){
+    // WebGPU is optional; keep the browser-reported WebGL vendor fallback.
+  }
+}
+
+function updateDeviceInfo(){
+  setDeviceValue("device-screen", screen.width + " x " + screen.height + " CSS px");
+  setDeviceValue("device-viewport", window.innerWidth + " x " + window.innerHeight + " CSS px");
+  setDeviceValue("device-dpr", Number(window.devicePixelRatio || 1).toFixed(2));
+  setDeviceValue("device-cores", Number.isFinite(navigator.hardwareConcurrency) ? navigator.hardwareConcurrency : "Unavailable");
+  setDeviceValue("device-memory", Number.isFinite(navigator.deviceMemory) ? navigator.deviceMemory + " GB" : "Unavailable");
+  const platform = (navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || "Unavailable";
+  setDeviceValue("device-platform", platform);
+  setDeviceValue("device-browser", shortBrowserLabel());
+
+  const debugInfo = gl.getExtension("WEBGL_debug_renderer_info");
+  let unmaskedVendor = "Unavailable", unmaskedRenderer = "Unavailable";
+  if (debugInfo){
+    unmaskedVendor = gl.getParameter(debugInfo.UNMASKED_VENDOR_WEBGL) || "Unavailable";
+    unmaskedRenderer = gl.getParameter(debugInfo.UNMASKED_RENDERER_WEBGL) || "Unavailable";
+  }
+  setDeviceValue("device-vendor", unmaskedVendor);
+  setDeviceValue("device-renderer", unmaskedRenderer);
+  readGpuVendor(unmaskedVendor);
+}
+
+/* ---------------- quality presets ---------------- */
+
+/* Fast, Balanced and Extreme keep exactly the settings they had.
+   Insane, Nightmare, Brutal and Impossible raise resolution scale,
+   shader work and reflection depth by tier. */
+const PRESETS = {
+  fast:      { scale: 0.5,  steps: 64,  iters: 7,  ao: 5,  shadow: 22, fog: 18, refl: 64,  bounces: 1, heavy: false },
+  balanced:  { scale: 0.75, steps: 96,  iters: 7,  ao: 5,  shadow: 22, fog: 18, refl: 64,  bounces: 1, heavy: false },
+  extreme:   { scale: 1.0,  steps: 160, iters: 7,  ao: 5,  shadow: 22, fog: 18, refl: 64,  bounces: 1, heavy: false },
+  insane:    { scale: 1.4,  steps: 256, iters: 9,  ao: 8,  shadow: 36, fog: 30, refl: 128, bounces: 1, heavy: true  },
+  nightmare: { scale: 1.9,  steps: 384,  iters: 11, ao: 10, shadow: 52, fog: 44,  refl: 192,  bounces: 2, heavy: true  },
+  brutal:    { scale: 2.4,  steps: 768,  iters: 14, ao: 14, shadow: 80, fog: 96,  refl: 768,  bounces: 4, heavy: true  },
+  impossible:{ scale: 3.2,  steps: 1024, iters: 18, ao: 16, shadow: 96, fog: 128, refl: 1024, bounces: 5, heavy: true  }
+};
+let presetName = "balanced";
+const flags = { ao: true, shadow: true, refl: true, fog: true };
+
+/* The idle animation never runs a heavy configuration, so picking a
+   heavy tier cannot freeze the page before the benchmark starts. */
+function previewCfg(){
+  const p = PRESETS[presetName];
+  return {
+    scale: p.heavy ? 0.6 : p.scale,
+    steps: Math.min(p.steps, 96),
+    iters: Math.min(p.iters, 7),
+    ao: Math.min(p.ao, 5),
+    shadow: Math.min(p.shadow, 22),
+    fog: Math.min(p.fog, 18),
+    refl: Math.min(p.refl, 64),
+    bounces: 1
+  };
+}
+
+/* A 1.9x scale on a big desktop display would ask for a buffer size
+   that no GPU watchdog survives, so legacy tiers cap at 4.2 MP. Brutal
+   and Impossible use a separate 8.4 MP cap, behind the same pre-run cost check. */
+const MAX_PIXELS = 4200000;
+const MAX_PIXELS_EXTRA = 8400000;
+
+function computeSize(cfg){
+  const rect = canvas.getBoundingClientRect();
+  let w = Math.max(160, Math.floor(rect.width * cfg.scale));
+  let h = Math.max(120, Math.floor(rect.height * cfg.scale));
+  const dims = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+  const maxW = dims ? Math.min(dims[0], 8192) : 4096;
+  const maxH = dims ? Math.min(dims[1], 8192) : 4096;
+  let k = 1;
+  if (w > maxW) k = Math.min(k, maxW / w);
+  if (h > maxH) k = Math.min(k, maxH / h);
+  const pixelLimit = cfg.scale >= 2.4 ? MAX_PIXELS_EXTRA : MAX_PIXELS;
+  if (w * h > pixelLimit) k = Math.min(k, Math.sqrt(pixelLimit / (w * h)));
+  w = Math.max(160, Math.floor(w * k));
+  h = Math.max(120, Math.floor(h * k));
+  return { w: w, h: h };
+}
+
+function resize(cfg){
+  const size = computeSize(cfg);
+  if (canvas.width !== size.w || canvas.height !== size.h){
+    canvas.width = size.w;
+    canvas.height = size.h;
+  }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  const run = computeSize(PRESETS[presetName]);
+  document.getElementById("res").textContent = run.w + " x " + run.h;
+}
+
+/* ---------------- camera ---------------- */
+
+function cameraFor(t){
+  const a = t * 0.26;
+  const rad = 2.62;
+  const cx = Math.cos(a) * rad;
+  const cz = Math.sin(a) * rad;
+  const cy = 0.75 + Math.sin(t * 0.17) * 0.42;
+
+  const fx = -cx, fy = -cy, fz = -cz;
+  const fl = Math.hypot(fx, fy, fz) || 1;
+  const fwd = [fx / fl, fy / fl, fz / fl];
+
+  // right = normalize(cross(fwd, worldUp))
+  let rx = fwd[1] * 0 - fwd[2] * 1;
+  let ry = fwd[2] * 0 - fwd[0] * 0;
+  let rz = fwd[0] * 1 - fwd[1] * 0;
+  const rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl; ry /= rl; rz /= rl;
+
+  // up = cross(right, fwd)
+  const ux = ry * fwd[2] - rz * fwd[1];
+  const uy = rz * fwd[0] - rx * fwd[2];
+  const uz = rx * fwd[1] - ry * fwd[0];
+
+  return { pos: [cx, cy, cz], fwd, right: [rx, ry, rz], up: [ux, uy, uz] };
+}
+
+function renderAt(t, cfg){
+  const cam = cameraFor(t);
+  gl.uniform2f(U.uRes, canvas.width, canvas.height);
+  gl.uniform3f(U.uCamPos, cam.pos[0], cam.pos[1], cam.pos[2]);
+  gl.uniform3f(U.uFwd, cam.fwd[0], cam.fwd[1], cam.fwd[2]);
+  gl.uniform3f(U.uRight, cam.right[0], cam.right[1], cam.right[2]);
+  gl.uniform3f(U.uUp, cam.up[0], cam.up[1], cam.up[2]);
+  gl.uniform1f(U.uFocal, 1.55);
+  gl.uniform1i(U.uMaxSteps, cfg.steps);
+  gl.uniform1i(U.uIters, cfg.iters);
+  gl.uniform1i(U.uAoSamples, cfg.ao);
+  gl.uniform1i(U.uShadowSteps, cfg.shadow);
+  gl.uniform1i(U.uFogSamples, cfg.fog);
+  gl.uniform1i(U.uReflSteps, cfg.refl);
+  gl.uniform1i(U.uBounces, cfg.bounces);
+  gl.uniform1i(U.uAo, flags.ao ? 1 : 0);
+  gl.uniform1i(U.uShadow, flags.shadow ? 1 : 0);
+  gl.uniform1i(U.uRefl, flags.refl ? 1 : 0);
+  gl.uniform1i(U.uFog, flags.fog ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+
+/* ---------------- benchmark state ---------------- */
+
+const RUN_MS = 20000;
+let running = false;
+let armed = false;
+let startTs = 0;
+let lastTs = 0;
+let elapsed = 0;
+let frameTimes = [];
+let completedRun = null;
+
+const el = (id) => document.getElementById(id);
+const scoreEl = el("score"), badgeEl = el("badge"), fpsEl = el("fps"),
+      msEl = el("ms"), lowEl = el("low"), framesEl = el("frames"),
+      barEl = el("bar"), clockEl = el("clock"), stageLine = el("stageline"),
+      startBtn = el("start"), downloadBtn = el("download-log"), chart = el("chart"), resultBox = el("result"),
+      resultRows = el("resultrows"), presetHint = el("presethint"),
+      startHint = el("starthint"), presetWarn = el("presetwarn"),
+      resultHint = el("resulthint"),
+      legMin = el("leg-min"), legMax = el("leg-max");
+
+function csvCell(value){
+  return '"' + String(value == null ? "" : value).replace(/"/g, '""') + '"';
+}
+
+function buildCsv(run){
+  const rows = [["frame_number", "frame_time_ms", "instantaneous_fps"]];
+  run.frameTimes.forEach((ms, index) => rows.push([index + 1, ms.toFixed(3), (1000 / ms).toFixed(3)]));
+  rows.push([]);
+  rows.push(["Summary", "Value"]);
+  rows.push(["Average FPS", run.stats.fps.toFixed(1)]);
+  rows.push(["Average ms", run.stats.avgMs.toFixed(1)]);
+  rows.push(["1% low FPS", run.stats.low.toFixed(1)]);
+  rows.push(["Min ms", run.stats.min.toFixed(1)]);
+  rows.push(["Max ms", run.stats.max.toFixed(1)]);
+  rows.push(["Frames", run.stats.n]);
+  rows.push(["Preset", run.preset]);
+  rows.push(["Resolution", run.resolution]);
+  rows.push(["Tier settings", JSON.stringify(run.settings)]);
+  rows.push(["Timestamp", run.timestamp]);
+  return rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+}
+
+function downloadCsv(){
+  if (!completedRun) return;
+  const blob = new Blob(["\uFEFF", buildCsv(completedRun)], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "mandelbulb-bench-" + completedRun.preset + "-" + completedRun.timestamp.replace(/[:.]/g, "-") + ".csv";
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+downloadBtn.addEventListener("click", downloadCsv);
+
+function computeStats(){
+  const n = frameTimes.length;
+  if (!n) return { n: 0, avgMs: 0, fps: 0, low: 0, score: 0, min: 0, max: 0 };
+  let sum = 0, max = 0, min = 1e9;
+  for (let i = 0; i < n; i++){
+    const v = frameTimes[i];
+    sum += v;
+    if (v > max) max = v;
+    if (v < min) min = v;
+  }
+  const avgMs = sum / n;
+  const fps = 1000 / avgMs;
+
+  // 1% low: mean of the slowest 1% of frames, expressed in FPS
+  const k = Math.max(1, Math.floor(n * 0.01));
+  const sorted = frameTimes.slice().sort((a, b) => b - a);
+  let worst = 0;
+  for (let i = 0; i < k; i++) worst += sorted[i];
+  const low = 1000 / (worst / k);
+
+  // score = 100 x average FPS + 100 x 1% low
+  const score = Math.round(fps * 100 + low * 100);
+  return { n, avgMs, fps, low, score, min, max };
+}
+
+function tierFor(score){
+  if (score >= 9000) return { label: "Platinum", cls: "b5" };
+  if (score >= 6000) return { label: "Gold", cls: "b4" };
+  if (score >= 3000) return { label: "Silver", cls: "b3" };
+  if (score >= 1000) return { label: "Bronze", cls: "b2" };
+  return { label: "Basic", cls: "b1" };
+}
+
+function paintStats(s, prefix){
+  scoreEl.textContent = s.n ? String(s.score) : "0";
+  fpsEl.textContent = s.fps.toFixed(1);
+  msEl.textContent = s.avgMs.toFixed(1) + " ms";
+  lowEl.textContent = s.low.toFixed(1);
+  framesEl.textContent = String(s.n);
+  const tier = tierFor(s.score);
+  badgeEl.textContent = s.n ? tier.label : (prefix || "idle");
+  badgeEl.className = "badge " + (s.n ? tier.cls : "b1");
+}
+
+/* ---------------- chart ---------------- */
+
+const chartCtx = chart.getContext("2d");
+
+function drawChart(){
+  const w = chart.width, h = chart.height;
+  const pad = 10;
+  chartCtx.clearRect(0, 0, w, h);
+  chartCtx.fillStyle = "#0b0d10";
+  chartCtx.fillRect(0, 0, w, h);
+
+  chartCtx.strokeStyle = "#161b21";
+  chartCtx.lineWidth = 1;
+  for (let i = 1; i < 4; i++){
+    const y = Math.round((h * i) / 4) + 0.5;
+    chartCtx.beginPath();
+    chartCtx.moveTo(0, y);
+    chartCtx.lineTo(w, y);
+    chartCtx.stroke();
+  }
+
+  const n = frameTimes.length;
+  if (!n) return;
+
+  let max = 0, min = 1e9;
+  for (let i = 0; i < n; i++){
+    const v = frameTimes[i];
+    if (v > max) max = v;
+    if (v < min) min = v;
+  }
+  const span = Math.max(max - min, 1);
+  const lo = min - span * 0.2;
+  const hi = max + span * 0.2;
+
+  const buckets = Math.min(n, 320);
+  const xs = [];
+  const ys = [];
+  for (let b = 0; b < buckets; b++){
+    const from = Math.floor((b * n) / buckets);
+    const to = Math.floor(((b + 1) * n) / buckets);
+    let sum = 0, count = 0;
+    for (let i = from; i < to; i++){ sum += frameTimes[i]; count++; }
+    const v = count ? sum / count : 0;
+    xs.push(pad + (b / Math.max(1, buckets - 1)) * (w - pad * 2));
+    ys.push(h - pad - ((v - lo) / (hi - lo)) * (h - pad * 2));
+  }
+
+  // filled area under the curve
+  chartCtx.beginPath();
+  chartCtx.moveTo(xs[0], h - pad);
+  for (let i = 0; i < xs.length; i++) chartCtx.lineTo(xs[i], ys[i]);
+  chartCtx.lineTo(xs[xs.length - 1], h - pad);
+  chartCtx.closePath();
+  chartCtx.fillStyle = "rgba(79,214,192,0.10)";
+  chartCtx.fill();
+
+  // frame time curve
+  chartCtx.beginPath();
+  for (let i = 0; i < xs.length; i++){
+    if (i === 0) chartCtx.moveTo(xs[i], ys[i]);
+    else chartCtx.lineTo(xs[i], ys[i]);
+  }
+  chartCtx.strokeStyle = "#4fd6c0";
+  chartCtx.lineWidth = 1.6;
+  chartCtx.stroke();
+
+  // average line
+  const s = computeStats();
+  const yAvg = h - pad - ((s.avgMs - lo) / (hi - lo)) * (h - pad * 2);
+  chartCtx.beginPath();
+  chartCtx.setLineDash([4, 4]);
+  chartCtx.strokeStyle = "rgba(232,176,75,0.75)";
+  chartCtx.moveTo(pad, yAvg);
+  chartCtx.lineTo(w - pad, yAvg);
+  chartCtx.stroke();
+  chartCtx.setLineDash([]);
+
+  legMin.textContent = "min " + min.toFixed(1) + " ms";
+  legMax.textContent = "max " + max.toFixed(1) + " ms";
+}
+
+/* ---------------- loop ---------------- */
+
+function updateRunUi(){
+  const pct = Math.min(100, (elapsed / RUN_MS) * 100);
+  barEl.style.width = pct.toFixed(1) + "%";
+  clockEl.textContent = (elapsed / 1000).toFixed(1) + " / 20.0 s";
+}
+
+function finish(){
+  running = false;
+  elapsed = RUN_MS;
+  updateRunUi();
+  const s = computeStats();
+  const p = PRESETS[presetName];
+  paintStats(s, "done");
+  drawChart();
+  startBtn.disabled = false;
+  startBtn.textContent = "RUN AGAIN";
+  armed = false;
+  startHint.textContent = "20 seconds \u00b7 fixed camera path";
+  const featureList = [flags.ao && "AO", flags.shadow && "shadows", flags.refl && "reflections", flags.fog && "fog"].filter(Boolean).join(", ") || "none";
+  stageLine.textContent = "finished \u00b7 " + presetName + " \u00b7 " + canvas.width + " x " + canvas.height + " \u00b7 " + featureList;
+
+  const rows = [
+    ["Preset", presetName],
+    ["Resolution", canvas.width + " x " + canvas.height],
+    ["Ray steps", String(p.steps)],
+    ["Fractal iterations", String(p.iters)],
+    ["AO samples", flags.ao ? String(p.ao) : "off"],
+    ["Shadow steps", flags.shadow ? String(p.shadow) : "off"],
+    ["Fog samples", flags.fog ? String(p.fog) : "off"],
+    ["Reflection steps", flags.refl ? String(p.refl) : "off"],
+    ["Reflection bounces", flags.refl ? String(p.bounces) : "off"],
+    ["Fastest frame", s.min.toFixed(1) + " ms"],
+    ["Slowest frame", s.max.toFixed(1) + " ms"]
+  ];
+  resultRows.innerHTML = rows
+    .map((r) => '<div class="row"><span>' + r[0] + "</span><b>" + r[1] + "</b></div>")
+    .join("");
+  resultBox.classList.add("show");
+  if (s.n < 10){
+    resultHint.textContent = "Only " + s.n + " frame" + (s.n === 1 ? "" : "s") + " finished in 20 s, so the score is coarse. Drop a tier for a cleaner comparison.";
+    resultHint.style.display = "block";
+  } else {
+    resultHint.style.display = "none";
+  }
+
+  const settings = {
+    scale: p.scale,
+    ray_steps: p.steps,
+    fractal_iterations: p.iters,
+    ao_samples: flags.ao ? p.ao : "off",
+    soft_shadow_steps: flags.shadow ? p.shadow : "off",
+    fog_samples: flags.fog ? p.fog : "off",
+    reflection_steps: flags.refl ? p.refl : "off",
+    reflection_bounces: flags.refl ? p.bounces : "off",
+    ambient_occlusion: flags.ao,
+    soft_shadows: flags.shadow,
+    reflections: flags.refl,
+    volumetric_fog: flags.fog
+  };
+  completedRun = {
+    frameTimes: frameTimes.slice(),
+    stats: s,
+    preset: presetName,
+    resolution: canvas.width + " x " + canvas.height,
+    settings,
+    timestamp: new Date().toISOString()
+  };
+  downloadBtn.disabled = false;
+
+  // back to the cheap idle configuration so a heavy tier cannot leave
+  // the page rendering at full cost after the run
+  idleCfg = previewCfg();
+  resize(idleCfg);
+}
+
+function start(){
+  if (running) return;
+  armed = false;
+  resize(PRESETS[presetName]);
+  running = true;
+  frameTimes = [];
+  startTs = 0;
+  lastTs = 0;
+  elapsed = 0;
+  startBtn.disabled = true;
+  downloadBtn.disabled = true;
+  completedRun = null;
+  startBtn.textContent = "RUNNING\u2026";
+  resultBox.classList.remove("show");
+  resultHint.style.display = "none";
+  startHint.textContent = "20 seconds \u00b7 fixed camera path";
+  paintStats({ n: 0, avgMs: 0, fps: 0, low: 0, score: 0, min: 0, max: 0 }, "running");
+  badgeEl.textContent = "running";
+  badgeEl.className = "badge b1";
+  legMin.textContent = "min \u2014";
+  legMax.textContent = "max \u2014";
+  drawChart();
+  updateRunUi();
+  stageLine.textContent = "running \u00b7 " + presetName + " \u00b7 " + canvas.width + " x " + canvas.height;
+}
+
+let idleCfg = null;
+
+function frame(ts){
+  requestAnimationFrame(frame);
+
+  if (!running){
+    renderAt(ts / 1000 * 0.55, idleCfg || (idleCfg = previewCfg()));
+    return;
+  }
+
+  if (startTs === 0){
+    startTs = ts;
+    lastTs = ts;
+    renderAt(0, PRESETS[presetName]);
+    return;
+  }
+
+  const dt = ts - lastTs;
+  lastTs = ts;
+  if (dt > 0 && dt < 10000) frameTimes.push(dt);
+
+  elapsed = ts - startTs;
+  renderAt(elapsed / 1000, PRESETS[presetName]);
+
+  paintStats(computeStats(), "running");
+  updateRunUi();
+  if (frameTimes.length % 4 === 0) drawChart();
+
+  if (elapsed >= RUN_MS) finish();
+}
+
+/* ---------------- controls ---------------- */
+
+document.querySelectorAll("#preset button").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (running) return;
+    presetName = btn.dataset.preset;
+    armed = false;
+    startBtn.textContent = "START BENCHMARK";
+    startHint.textContent = "20 seconds \u00b7 fixed camera path";
+    document.querySelectorAll("#preset button").forEach((b) => b.classList.toggle("on", b === btn));
+    const p = PRESETS[presetName];
+    presetHint.textContent = "scale " + p.scale + " \u00b7 " + p.steps + " steps \u00b7 " + p.iters + " iters";
+    presetWarn.style.display = p.heavy ? "block" : "none";
+    idleCfg = previewCfg();
+    resize(idleCfg);
+    const run = computeSize(p);
+    stageLine.textContent = "idle \u00b7 " + presetName + " \u00b7 " + run.w + " x " + run.h;
+  });
+});
+
+function bindToggle(id, key){
+  const input = el(id);
+  const label = input.closest("label");
+  input.addEventListener("change", () => {
+    flags[key] = input.checked;
+    label.classList.toggle("on", input.checked);
+  });
+}
+bindToggle("t-ao", "ao");
+bindToggle("t-shadow", "shadow");
+bindToggle("t-refl", "refl");
+bindToggle("t-fog", "fog");
+
+/* One tiny render with the tier's real shader settings, scaled up by
+   pixel count. Only used to warn before a heavy run on a slow device;
+   it never changes what the run itself does. */
+function estimateFrameMs(cfg){
+  const rect = canvas.getBoundingClientRect();
+  const aspect = rect.height > 0 ? rect.width / rect.height : 1.6;
+  const pw = 256;
+  const ph = Math.max(64, Math.round(pw / aspect));
+  const oldW = canvas.width, oldH = canvas.height;
+  canvas.width = pw;
+  canvas.height = ph;
+  gl.viewport(0, 0, pw, ph);
+  const px = new Uint8Array(4);
+  const sync = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+
+  renderAt(0, cfg);                 // warm up shader and pipeline state
+  sync();
+  let syncMs = Infinity;            // what a bare sync costs on this device
+  for (let i = 0; i < 3; i++){
+    const a = performance.now();
+    sync();
+    syncMs = Math.min(syncMs, performance.now() - a);
+  }
+  let drawMs = Infinity;            // draw plus sync, best of three
+  for (let i = 0; i < 3; i++){
+    const a = performance.now();
+    renderAt(0, cfg);
+    sync();
+    drawMs = Math.min(drawMs, performance.now() - a);
+  }
+
+  canvas.width = oldW;
+  canvas.height = oldH;
+  gl.viewport(0, 0, oldW, oldH);
+  const target = computeSize(cfg);
+  const perProbePixel = Math.max(0, drawMs - syncMs);
+  return perProbePixel * ((target.w * target.h) / Math.max(1, pw * ph));
+}
+
+function armOrStart(){
+  if (running) return;
+  if (!armed){
+    const est = estimateFrameMs(PRESETS[presetName]);
+    if (est > 1500){
+      armed = true;
+      const frames = Math.max(1, Math.floor(RUN_MS / est));
+      startBtn.textContent = "RUN ANYWAY";
+      startHint.textContent = "Up to ~" + (est / 1000).toFixed(1) + " s per frame on this device, about " + frames + " frame" + (frames === 1 ? "" : "s") + " in 20 s. Click again to run.";
+      stageLine.textContent = "warning \u00b7 ~" + (est / 1000).toFixed(1) + " s per frame on this device";
+      return;
+    }
+  }
+  start();
+}
+
+startBtn.addEventListener("click", armOrStart);
+window.addEventListener("resize", () => {
+  if (!running){ idleCfg = previewCfg(); resize(idleCfg); }
+  updateDeviceInfo();
+});
+
+canvas.addEventListener("webglcontextlost", (event) => {
+  event.preventDefault();
+  running = false;
+  completedRun = null;
+  downloadBtn.disabled = true;
+  startBtn.disabled = true;
+  stageLine.textContent = "GPU context lost \u00b7 reload the page to run again";
+  startHint.textContent = "The graphics driver reset the context. Reload and pick a lighter tier.";
+});
+
+updateDeviceInfo();
+idleCfg = previewCfg();
+resize(idleCfg);
+paintStats({ n: 0, avgMs: 0, fps: 0, low: 0, score: 0, min: 0, max: 0 }, "idle");
+drawChart();
+const startRun = computeSize(PRESETS[presetName]);
+stageLine.textContent = "idle \u00b7 " + presetName + " \u00b7 " + startRun.w + " x " + startRun.h;
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
